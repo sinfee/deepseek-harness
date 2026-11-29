@@ -1,49 +1,126 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { createDesktopUpdateProvider } from '../src/update-provider.ts'
+import type { RequestOptions } from 'node:http'
+import type { AppUpdater } from 'electron-updater'
+import type { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  buildDesktopFeedHeaders,
+  DesktopUpdateProvider,
+  installDesktopUpdateProvider,
+  resolveDesktopFeedArch,
+  resolveDesktopFeedPlatform,
+  type DesktopFeedMetadata,
+} from '../src/updates/electron-updater/provider.ts'
 
-vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: vi.fn(() => { throw new Error('本用例只加载外部提供者') }) }))
+describe('desktop feed metadata headers', () => {
+  it('formats all non-secret source headers for macOS and Windows', () => {
+    expect(buildDesktopFeedHeaders({
+      configVersion: '1',
+      channel: 'stable',
+      channelSource: 'default',
+      clientVersion: '0.2.3-rc.1.20261126.1',
+      bundledDshVersion: '0.2.3-rc.1',
+      platform: 'darwin',
+      arch: 'arm64',
+    }, '11111111-2222-5333-8444-555555555555')).toEqual({
+      'x-dsh-config-version': '1',
+      'x-client-update-channel': 'stable',
+      'x-client-channel-source': 'default',
+      'x-client-version': '0.2.3-rc.1.20261126.1',
+      'x-client-bundled-dsh-version': '0.2.3-rc.1',
+      'x-client-platform': 'desktop-mac',
+      'x-client-arch': 'arm64',
+      'x-client-device-id': '11111111-2222-5333-8444-555555555555',
+    })
 
-it('显式模块提供现有桌面 UI 所需操作，缺失操作时拒绝启动', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-provider-'))
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const valid = join(root, 'valid.mjs')
-  await writeFile(valid, 'export const createDesktopUpdater = ({ publish }) => ({ state: {phase:"idle"}, check: async () => publish({phase:"available",version:"1.0.0"}), download(){}, install(){}, dispose(){} })')
-  const provider = await createDesktopUpdateProvider({ modulePath: valid, primaryRuntime: root, version: '0.1.0', quit() {} }, value => value, async () => true)
-  expect(await provider.check()).toEqual({ phase: 'available', version: '1.0.0' })
-  expect(provider.revision).toBe(0)
-  expect(provider.selectedChannel).toBe('nightly')
-  const persist = vi.fn(async () => {})
-  await expect(provider.switchChannel('stable', persist)).rejects.toThrow('不支持切换更新渠道')
-  expect(persist).not.toHaveBeenCalled()
-  provider.suspendConfiguration('配置不可读')
-  expect(provider.configurationFailure).toBe('startup')
-  expect(await provider.check()).toMatchObject({ phase: 'error', failedOperation: 'configuration' })
-  expect(await provider.download('1.0.0')).toEqual(provider.state)
-  expect(await provider.install('1.0.0')).toEqual(provider.state)
-  const invalid = join(root, 'invalid.mjs')
-  await writeFile(invalid, 'export const createDesktopUpdater = () => ({state:{phase:"idle"}})')
-  await expect(createDesktopUpdateProvider({ modulePath: invalid, primaryRuntime: root, version: '0.1.0', quit() {} }, value => value, async () => true)).rejects.toThrow('操作不完整')
-})
+    expect(buildDesktopFeedHeaders({
+      configVersion: '1',
+      channel: 'nightly',
+      channelSource: 'explicit',
+      clientVersion: '0.2.3-rc.1',
+      bundledDshVersion: '0.2.3-rc.1',
+      platform: 'win32',
+      arch: 'x64',
+    }, 'aaaaaaaa-bbbb-5ccc-8ddd-eeeeeeeeeeee')).toEqual({
+      'x-dsh-config-version': '1',
+      'x-client-update-channel': 'nightly',
+      'x-client-channel-source': 'explicit',
+      'x-client-version': '0.2.3-rc.1',
+      'x-client-bundled-dsh-version': '0.2.3-rc.1',
+      'x-client-platform': 'desktop-win',
+      'x-client-arch': 'x64',
+      'x-client-device-id': 'aaaaaaaa-bbbb-5ccc-8ddd-eeeeeeeeeeee',
+    })
+  })
 
-it('保留外部更新提供者的渠道状态与调用归属', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-provider-channel-'))
-  onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const path = join(root, 'provider.mjs')
-  await writeFile(path, `export const createDesktopUpdater = () => ({
-    state: {phase:'idle'}, revision: 2, selectedChannel: 'nightly',
-    async check(){return this.state}, async download(){return this.state}, async install(){return this.state}, dispose(){},
-    async switchChannel(channel,persist){await persist();this.selectedChannel=channel;this.revision++;return 'applied'},
-    suspendConfiguration(){this.configurationFailure='cleanup'}
-  })`)
-  const provider = await createDesktopUpdateProvider({ modulePath: path, primaryRuntime: root, version: '1.0.0', quit() {} }, value => value, async () => true)
-  const persist = vi.fn(async () => {})
-  expect(await provider.switchChannel('stable', persist)).toBe('applied')
-  expect(persist).toHaveBeenCalledOnce()
-  expect(provider.selectedChannel).toBe('stable')
-  expect(provider.revision).toBe(3)
-  provider.suspendConfiguration('清理失败')
-  expect(provider.configurationFailure).toBe('cleanup')
+  it('rejects unsupported platforms and architectures instead of guessing wire names', () => {
+    expect(() => resolveDesktopFeedPlatform('linux')).toThrow(/unsupported feed platform linux/u)
+    expect(() => resolveDesktopFeedArch('ia32')).toThrow(/unsupported feed architecture ia32/u)
+  })
+
+  it('attaches live feed headers on metadata requests without reading disk config eagerly', async () => {
+    const captured: RequestOptions[] = []
+    const executor = {
+      request: vi.fn(async (options: RequestOptions) => {
+        captured.push(options)
+        return 'version: 0.2.3-rc.2\nfiles:\n  - url: app.zip\n    sha512: ZmFrZQ==\n    size: 4\n'
+      }),
+    } as object as ElectronHttpExecutor
+    let configReads = 0
+    let metadata: DesktopFeedMetadata = {
+      configVersion: '1',
+      channel: 'stable',
+      channelSource: 'default',
+      clientVersion: '0.2.3-rc.1.20261126.1',
+      bundledDshVersion: '0.2.3-rc.1',
+      platform: 'darwin',
+      arch: 'arm64',
+    }
+    const updater = {
+      channel: 'stable',
+      isAddNoCacheQuery: true,
+      app: { whenReady: async () => {} },
+      clientPromise: null as Promise<DesktopUpdateProvider> | null,
+      get configOnDisk() {
+        configReads++
+        return { value: Promise.resolve({ provider: 'generic' as const, url: 'https://updates.example.com/feeds/mac-arm64/' }) }
+      },
+      stagingUserIdPromise: { value: Promise.resolve('device-uuid-1') },
+      createProviderRuntimeOptions: () => ({ isUseMultipleRangeRequest: true, platform: 'darwin' as const, executor }),
+      async getUpdateInfoAndProvider() {
+        const provider = await this.clientPromise
+        if (provider === null) throw new Error('missing provider')
+        provider.setRequestHeaders({ 'x-user-staging-id': 'device-uuid-1' })
+        return { info: await provider.getLatestVersion(), provider }
+      },
+    }
+    installDesktopUpdateProvider(updater as object as AppUpdater, () => metadata)
+    expect(configReads).toBe(0)
+
+    const first = await updater.getUpdateInfoAndProvider()
+    expect(configReads).toBe(1)
+    expect(first.info.version).toBe('0.2.3-rc.2')
+    expect(captured[0]?.path).toMatch(/^\/feeds\/mac-arm64\/stable-mac\.yml\?/u)
+    expect(captured[0]?.headers).toEqual({
+      'x-user-staging-id': 'device-uuid-1',
+      'x-dsh-config-version': '1',
+      'x-client-update-channel': 'stable',
+      'x-client-channel-source': 'default',
+      'x-client-version': '0.2.3-rc.1.20261126.1',
+      'x-client-bundled-dsh-version': '0.2.3-rc.1',
+      'x-client-platform': 'desktop-mac',
+      'x-client-arch': 'arm64',
+      'x-client-device-id': 'device-uuid-1',
+    })
+
+    updater.channel = 'nightly'
+    metadata = { ...metadata, channel: 'nightly', channelSource: 'explicit' }
+    await updater.getUpdateInfoAndProvider()
+    expect(captured[1]?.path).toMatch(/^\/feeds\/mac-arm64\/nightly-mac\.yml\?/u)
+    expect(captured[1]?.headers).toMatchObject({
+      'x-dsh-config-version': '1',
+      'x-client-update-channel': 'nightly',
+      'x-client-channel-source': 'explicit',
+      'x-client-device-id': 'device-uuid-1',
+    })
+  })
 })

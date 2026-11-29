@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { MenuAction, MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
@@ -73,10 +73,15 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     { id: 'markdown', label: t('export.markdown'), run: () => actions.exportSession(target.sessionId, 'markdown') },
     { id: 'json', label: t('export.json'), run: () => actions.exportSession(target.sessionId, 'json') },
   ] : [])
-  register('id', 450, [], target => [{
-    id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
-    run: () => actions.copySessionId(target.sessionId),
-  }])
+  const copyId = (sessionId: SessionId, separatorBefore: boolean): MenuAction => ({
+    id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore,
+    run: () => actions.copySessionId(sessionId),
+  })
+  register('id', 450, [], target => [copyId(target.sessionId, true)])
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'session.id', target: 'sessionHeader', order: 200, observe: () => [ctx.locale],
+    resolve: ({ sessionId }) => [copyId(sessionId, false)],
+  }), 'ui-workspace: header id menu')
   register('delete', 700, ['session/delete'], target => allowed(target, 'session/delete') ? [{
     id: 'delete', label: t('delete.session'), icon: { key: 'workspace.delete' }, danger: true, afterContent: true,
     run: () => { actions.requestDelete(target.sessionId, target.displayTitle) },
