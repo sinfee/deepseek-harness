@@ -378,11 +378,8 @@ function createKillOnCloseJob(api: Win32ProcessBindings): NativePtr {
   const job = api.createJobObjectW(null, null)
   if (isNullPtr(job)) throwLastError(api, 'CreateJobObjectW')
   const information = Buffer.alloc(abi.JOBOBJECT_EXTENDED_LIMIT_SIZE)
-  // Windows 7 members must be allowed to break away, or the ACL sandbox
-  // cannot put its restricted-token child into its own kill-on-close Job.
-  const breakawayOk = hostLacksNestedJobs() ? abi.JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0
   information.writeUInt32LE(
-    abi.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | breakawayOk,
+    abi.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | abi.JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     abi.JOBOBJECT_EXTENDED_LIMIT_FLAGS_OFFSET,
   )
   if (api.setInformationJobObject(
