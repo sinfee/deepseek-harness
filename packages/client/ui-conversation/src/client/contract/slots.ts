@@ -300,6 +300,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
     /** 首页标语旁的品牌徽标，未注册时显示本地化的预览版文字。 */
     'conversation.hero.brand.badge': { kind: 'single'; scope: 'root' }
+    /**
+     * Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`
+     * replaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences
+     * render outside this slot.
+     */
+    'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
@@ -391,6 +397,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.brand.badge': { kind: 'single'; scope: 'root' }
+        'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
