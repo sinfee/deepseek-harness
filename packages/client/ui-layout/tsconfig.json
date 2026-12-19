@@ -12,7 +12,7 @@
       "path": "../../../vendor/schemastery"
     },
     {
-      "path": "../../host/webserver"
+      "path": "../../host/webserver/tsconfig.host.json"
     },
     {
       "path": "../../util/brand"
