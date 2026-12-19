@@ -89,7 +89,7 @@ it('reacts to permission and locale updates, prevents withdrawn actions, and dis
   const menu = b.open()
   b.access('session/rename').set(false)
   b.access('session/delete').set(false)
-  b.access('session/page').set(false)
+  b.access('session/events').set(false)
   b.access('session/fork').set(false)
   b.access('workspace/archiveSession').set(false)
   b.access('workspace/pinSession').set(false)
