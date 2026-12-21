@@ -69,7 +69,7 @@ async function setup(allow: boolean, history: number | 'off' = 30_000) {
   })
   const configPath = join(directory, 'provider.yml')
   const profile = await readFile(new URL('./fixtures/provider.yml', import.meta.url), 'utf8')
-  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : ''))
+  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '' : '    blockSystemInput: true\n'))
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
