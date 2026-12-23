@@ -135,6 +135,47 @@ export interface SessionPersistenceListOptions {
   readonly signal?: AbortSignal
 }
 
+/** Optional operations a backend supports, reported by {@link SessionPersistence.capabilities}. */
+export interface SessionPersistenceCapabilities {
+  /** Whether {@link SessionPersistence.reserveDeletion} can reserve and delete a stored session. */
+  readonly delete: boolean
+}
+
+/** Options for {@link SessionPersistence.reserveDeletion}. */
+export interface SessionPersistenceReserveDeletionOptions {
+  /** Optional cancellation observed before the write lock is taken. */
+  readonly signal?: AbortSignal
+}
+
+/**
+ * Write ownership of one session held for deletion, returned by
+ * {@link SessionPersistence.reserveDeletion}.
+ *
+ * While the reservation is held, a stored session's write open and `create`
+ * are refused in every process; a session with no stored history is refused
+ * only within the holding process, because it takes no cross-process lock.
+ * `open(id, 'read')`, `stat`, and `list` keep working. The reservation lasts
+ * only while the holding process lives. Disposal releases it like
+ * {@link release}; disposing after {@link delete} does nothing.
+ */
+export interface SessionDeletionReservation extends AsyncDisposable {
+  /**
+   * Delete the session's stored history while holding its write lock, then
+   * release the reservation. Afterwards `stat` returns `undefined`, `list`
+   * omits the session, and `open` throws {@link SessionPersistenceNotFoundError}.
+   * Sessions created from it with a copied `parentSource` prefix stay intact.
+   * @throws {Error} when called after {@link release} or a previous `delete`.
+   */
+  delete(): Promise<void>
+  /**
+   * Release the reservation without deleting anything; the session stays
+   * intact and can be opened for write again. Idempotent; does nothing after
+   * {@link delete}.
+   * @returns resolution once the write lock is released.
+   */
+  release(): Promise<void>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     sessionPersistence: SessionPersistence
@@ -162,15 +203,6 @@ declare module '@deepseek-ai/cordis' {
  * on this backend instance observe at least that prefix.
  */
 export abstract class SessionPersistence extends Service {
-  /**
-   * 永久删除一条已释放写入所有权的会话；不删除共享附件或其他会话。
-   * @param id - 要删除的会话。
-   * @returns 是否存在并删除了持久化记录。
-   */
-  delete(id: SessionId): Promise<boolean> {
-    return Promise.reject(new Error(`session deletion is unavailable: ${id}`))
-  }
-
   /** Process-local instance identity, stable through Context proxies and distinct after service replacement. */
   readonly identity: symbol = Symbol('sessionPersistence')
 
@@ -248,6 +280,29 @@ export abstract class SessionPersistence extends Service {
    * @returns one snapshot per stored session.
    */
   abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+  /**
+   * Report the optional operations this backend supports.
+   * @returns the backend's fixed capability set.
+   */
+  abstract capabilities(): SessionPersistenceCapabilities
+
+  /**
+   * Take and keep the session's cross-process write lock for deletion,
+   * without waiting. A session that does not exist still yields a
+   * reservation, which holds only this process's write claim.
+   * @param id - the session to reserve.
+   * @param options - optional cancellation.
+   * @returns the held reservation; the caller must delete or release it.
+   * @throws {SessionAlreadyOwnedError} when this process has an active writer
+   *   for the session or another process holds its write lock.
+   * @throws {HarnessError} with `SESSION_DELETE_UNSUPPORTED` when
+   *   {@link capabilities} reports `delete: false`.
+   */
+  abstract reserveDeletion(
+    id: SessionId,
+    options?: SessionPersistenceReserveDeletionOptions,
+  ): Promise<SessionDeletionReservation>
 }
 
 export default SessionPersistence

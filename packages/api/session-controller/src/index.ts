@@ -45,6 +45,8 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionResumeQueueRequest,
+  SessionResumeQueueValue,
   SessionSearchRequest,
   SessionSearchValue,
   SessionSelectModelRequest,
@@ -271,10 +273,15 @@ export class SessionController extends TypertRemoteService {
   async delete(request: { sessionId: SessionId }): Promise<{ deleted: boolean }> {
     const id = request.sessionId
     const registry = this.ctx.workspaceRegistry
+    const persistence = this.ctx.get('sessionPersistence')
+    // 先核对后端能力，避免在无法删除的后端上停止正在运行的任务。
+    if (persistence === undefined || !persistence.capabilities().delete) {
+      throw new RemoteError('gateway/internal', `session "${id}" cannot be deleted: the active persistence backend does not support deletion`, {})
+    }
     await this.agents.deleteSession(id, async () => {
-      const persistence = this.ctx.get('sessionPersistence')
-      if (persistence === undefined) throw new Error('session persistence is unavailable')
-      await persistence.delete(id)
+      // 预留持有写锁。删除失败时随作用域释放，会话保持完整。
+      await using reservation = await persistence.reserveDeletion(id)
+      await reservation.delete()
     })
     this.ctx.emit('api-session/removed', id)
     for (const workspace of registry.list()) await workspace.detachSession(id)
@@ -362,6 +369,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('updateQueue')
   updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
     return this.commands.updateQueue(request)
+  }
+
+  /**
+   * Wake an idle Agent to consume its already-pending inbox in original order, resuming a cold Agent first.
+   * @param request - target Session.
+   * @returns acknowledgement that queue resumption was admitted.
+   */
+  @Remote('resumeQueue')
+  resumeQueue(request: SessionResumeQueueRequest): Promise<SessionResumeQueueValue> {
+    return this.commands.resumeQueue(request)
   }
 
   /**

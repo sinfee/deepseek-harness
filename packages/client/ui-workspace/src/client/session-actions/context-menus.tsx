@@ -69,7 +69,10 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'fork', label: t('menu.fork'), icon: { key: 'workspace.fork' }, commandId: 'session.fork' as ShortcutCommandId,
     run: () => { actions.forkSession(target.sessionId) },
   }] : [])
-  register('export', 440, ['session/events'], target => allowed(target, 'session/events') ? [
+  // 导出走所有者的 Fetch 路由。只读分享的访客也有 session/events，因此同时要求仅所有者可用的权限。
+  const exportable = (target: ContextMenuTargetMap['session']): boolean =>
+    allowed(target, 'session/events') && allowed(target, 'session/delete')
+  register('export', 440, ['session/events', 'session/delete'], target => exportable(target) ? [
     { id: 'markdown', label: t('export.markdown'), run: () => actions.exportSession(target.sessionId, 'markdown') },
     { id: 'json', label: t('export.json'), run: () => actions.exportSession(target.sessionId, 'json') },
   ] : [])
