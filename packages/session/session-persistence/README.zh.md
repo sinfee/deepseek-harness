@@ -125,6 +125,10 @@ seam 的共享辅助函数校验由 `SESSION_FORMAT_VERSION` 标识的当前逻�
 -----
 
 <a id="model-experience"></a>
+## 会话删除与导出补充
+
+`SessionPersistence.delete(id)` 永久删除已释放写入所有权的会话日志。默认实现拒绝操作，存储提供者必须显式支持删除；不会把不支持的删除当成成功。删除不涉及共享附件或其他会话。
+
 ## 模型体验
 
 ### 恢复的对话历史

@@ -1,6 +1,7 @@
 /** Build and launch the unpackaged Electron shell against the current workspace. */
 
 import { spawn, execFileSync } from 'node:child_process'
+import { applyThkaiHome } from '@deepseek-ai/dsh-home-paths'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -16,7 +17,7 @@ import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
-const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
+const BUILD_ROOT = resolve(process.env.DSH_DESKTOP_BUILD_ROOT ?? join(APP_ROOT, '.desktop-build'))
 const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
 
 interface PackageManifest {
@@ -65,7 +66,12 @@ async function launchElectron(): Promise<void> {
   const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
   const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
   const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
-  const { home, userData } = prepareDevelopmentState(APP_ROOT)
+  const desktopHome = process.env.DSH_DESKTOP_HOME
+  const { home, userData } = prepareDevelopmentState(APP_ROOT, {
+    ...process.env,
+    DSH_DESKTOP_USER_DATA_DIR: process.env.DSH_DESKTOP_USER_DATA_DIR
+      ?? (desktopHome ? join(desktopHome, 'desktop') : undefined),
+  }, undefined, DEVELOPMENT_ROOT)
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     DSH_HOME: home,
@@ -92,6 +98,7 @@ async function launchElectron(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  applyThkaiHome()
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
   if (!values['skip-build']) {
     await runPackageScript('build:artifacts', REPOSITORY_ROOT)

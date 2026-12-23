@@ -278,6 +278,10 @@ Workspace 与 Session 悬浮卡片会复制对应行被截断的值：激活 Wor
 客户端 `workspace/archive-notice` 瀑布为现有归档提示提供本地化的后续文本与色调。已接纳的后台操作失败时，`workspace/archive-followup-failed` 替换该提示；已宣告的后续工作未执行即结束时，`workspace/archive-followup-settled` 恢复普通提示；两者都保留撤销和归档筛选操作。「归档所有会话」只提示归档数量，随后以本次归档的 id 发出 `workspace/sessions-archived`；监听方通过 `workspace/archive-followup-failed` 按会话报告后续失败。
 
 <a id="model-experience"></a>
+## 会话删除与导出补充
+
+会话菜单提供 Markdown／JSON 导出及永久删除。Markdown 省略思考和内部运行事件；JSON 保存完整事件及会话头，附件内容仍需使用既有 ZIP 导出。永久删除需要二次确认，先停止任务并释放写入器，再删除日志和工作区关联；不会删除工作区文件、独立分叉、子会话或共享附件。删除失败保留确认框并允许用户刷新后重试。 会话扩展可通过现有上下文菜单注册机制添加动作，无需依赖环境插件。
+
 ## 模型体验
 
 无。该包是浏览器端 UI 插件层，不注册任何面向模型的内容。

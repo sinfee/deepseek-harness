@@ -12,7 +12,7 @@ import type {
 
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
   & ForkSessionInjected & RenameSessionInjected & SessionIdInjected
-  & { readonly markSession: (sessionId: SessionId, unread: boolean) => void }
+  & { exportSession: (sessionId: SessionId, format: 'markdown' | 'json') => Promise<void>; requestDelete: (sessionId: SessionId, displayTitle: string) => void; readonly markSession: (sessionId: SessionId, unread: boolean) => void }
 
 /**
  * Register built-in actions while retaining the legacy Slot for external components.
@@ -69,6 +69,13 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'fork', label: t('menu.fork'), icon: { key: 'workspace.fork' }, commandId: 'session.fork' as ShortcutCommandId,
     run: () => { actions.forkSession(target.sessionId) },
   }] : [])
+  // 导出走所有者的 Fetch 路由。只读分享的访客也有 session/events，因此同时要求仅所有者可用的权限。
+  const exportable = (target: ContextMenuTargetMap['session']): boolean =>
+    allowed(target, 'session/events') && allowed(target, 'session/delete')
+  register('export', 440, ['session/events', 'session/delete'], target => exportable(target) ? [
+    { id: 'markdown', label: t('export.markdown'), run: () => actions.exportSession(target.sessionId, 'markdown') },
+    { id: 'json', label: t('export.json'), run: () => actions.exportSession(target.sessionId, 'json') },
+  ] : [])
   const copyId = (sessionId: SessionId, separatorBefore: boolean): MenuAction => ({
     id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore,
     run: () => actions.copySessionId(sessionId),
@@ -78,6 +85,10 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'session.id', target: 'sessionHeader', order: 200, observe: () => [ctx.locale],
     resolve: ({ sessionId }) => [copyId(sessionId, false)],
   }), 'ui-workspace: header id menu')
+  register('delete', 700, ['session/delete'], target => allowed(target, 'session/delete') ? [{
+    id: 'delete', label: t('delete.session'), icon: { key: 'workspace.delete' }, danger: true, afterContent: true,
+    run: () => { actions.requestDelete(target.sessionId, target.displayTitle) },
+  }] : [])
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []

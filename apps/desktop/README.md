@@ -4,7 +4,11 @@ description: "Desktop runs the Harness workspace in a native application. This r
 
 # DeepSeek Harness Desktop
 
+Custom desktop entries can set `DSH_DESKTOP_PRODUCT_NAME` to use the same brand in application menus, the tray, and windows. `DSH_DESKTOP_UPSTREAM_VERSION` adds the build's upstream version to About. Without a brand override, official names and copy remain in use. The packager supplies matching application and tray icons.
+
 English | [中文](README.zh.md)
+
+Custom distributions can set `DSH_DESKTOP_ENVIRONMENT_BOOTSTRAP` to a trusted local module exporting `prepareStartup()`. The primary process awaits it after claiming the single instance and before reading login policy or starting update scheduling; failure stops startup. `prepareProfile()` from `DSH_DESKTOP_PROFILE_BOOTSTRAP` separately assembles the profile. A custom update provider can handle explicit extension IPC through `handleHostMessage(child, message)`; unrecognized messages retain official protocol validation. External providers may expose `revision`, `selectedChannel`, `configurationFailure`, `suspendConfiguration()` and `switchChannel()` to participate in channel settings. Providers without channel switching reject changes before settings are written; a configuration failure suspends their update operations.
 
 ## Summary
 

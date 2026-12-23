@@ -74,13 +74,13 @@ it('keeps using the local development home when both homes hold data', () => {
   expect(existsSync(join(home, 'sessions', 'a.jsonl'))).toBe(false)
 })
 
-it('moves state from .desktop-build through the local development home', () => {
+it.each([undefined, 'custom-build'])('moves state from the previous development build (%s)', (buildRoot) => {
   const { root, home, userData } = fixture()
-  const legacy = join(root, '.desktop-build', 'development')
+  const legacy = join(root, buildRoot ?? '.desktop-build', 'development')
   write(join(legacy, 'home', 'session.jsonl'), 'session')
   mkdirSync(join(legacy, 'electron-user-data'))
 
-  expect(prepareDevelopmentState(root, {}, home)).toEqual({ home, userData })
+  expect(prepareDevelopmentState(root, {}, home, buildRoot === undefined ? undefined : legacy)).toEqual({ home, userData })
   expect(readFileSync(join(home, 'session.jsonl'), 'utf8')).toBe('session')
   expect(existsSync(userData)).toBe(true)
   expect(existsSync(join(legacy, 'home'))).toBe(false)

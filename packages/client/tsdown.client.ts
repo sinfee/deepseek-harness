@@ -1348,6 +1348,7 @@ function clientConfig(
     outDir: 'lib',
     format: 'cjs',
     platform: 'browser',
+    target: 'es2024',
     // Types ship from lib/types (tsc); dts here would wrap the banner/footer into .d.cts and break parsing.
     dts: false,
     // Plugin code is fetched outside Vite's module graph, so its own bundle
@@ -1358,7 +1359,10 @@ function clientConfig(
     // compressor stays off: the browser worker image lowers `yield*` only as a
     // whole statement, and a compressor that folds statements into expressions
     // hides it.
-    minify: { compress: false, mangle: false },
+    // The branded release adapters use the emitted menu and settings anchors.
+    minify: ['model-selection', 'settings-general', 'settings-account'].some(
+      name => manifest.name === `@deepseek-ai/dsh-client-ui-${name}`,
+    ) ? false : { compress: false, mangle: false },
     clean: false,
     deps: {
       neverBundle: isRequested,

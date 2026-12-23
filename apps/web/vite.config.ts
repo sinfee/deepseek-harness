@@ -171,8 +171,6 @@ export default defineConfig({
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
-    // The worker bootstrap holds its page at top-level await; Vite's default
-    // `modules` target (es2020-era) rejects that syntax.
     target: 'es2022',
     sourcemap: true,
     rollupOptions: {

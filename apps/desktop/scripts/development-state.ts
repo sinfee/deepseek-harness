@@ -89,14 +89,15 @@ function selectHome(local: string, home: string, userDataDirs: readonly string[]
  * @param appRoot - Desktop application directory.
  * @param environment - Launch environment with optional location overrides.
  * @param defaultHome - Harness home used without `DSH_HOME`.
+ * @param legacyRoot - Previous development build directory.
  * @returns Harness home and Electron user-data directories.
  */
 export function prepareDevelopmentState(
   appRoot: string,
   environment: NodeJS.ProcessEnv = process.env,
   defaultHome: string = defaultDshHome(),
+  legacyRoot = join(appRoot, '.desktop-build', 'development'),
 ): DevelopmentState {
-  const legacyRoot = join(appRoot, '.desktop-build', 'development')
   const select = (override: string | undefined, name: string): string => {
     if (override !== undefined) return resolve(override)
     const path = join(appRoot, '.desktop-dev', name)

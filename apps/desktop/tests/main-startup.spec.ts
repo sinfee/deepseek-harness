@@ -196,6 +196,7 @@ const harness = await vi.hoisted(async () => {
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
     getPath: vi.fn<(name: string) => string>(),
+    setPath: vi.fn<(name: string, path: string) => void>(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
@@ -375,7 +376,7 @@ vi.mock('../src/login-shell-environment.ts', async importOriginal => ({
   readDesktopLoginShellEnvironment: harness.loginShell,
 }))
 vi.mock('../src/runtime-tree.ts', () => ({ readDesktopRuntime: () => ({ release: { version: '1.0.0' } }) }))
-vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
+vi.mock('../src/paths.ts', async importOriginal => ({ ...await importOriginal<typeof import('../src/paths.ts')>(), resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
 vi.mock('../src/project-manager.ts', () => ({
   DesktopProjectManager: class {
     readonly applyRelease = harness.applyRelease
@@ -510,6 +511,8 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubEnv('DSH_DESKTOP_PNPM_ENTRY', 'test-pnpm')
+  vi.stubEnv('DSH_DESKTOP_PRODUCT_NAME', undefined)
+  vi.stubEnv('DSH_DESKTOP_UPSTREAM_VERSION', undefined)
   vi.stubEnv('DSH_DESKTOP_DSH_DIR', 'test-runtime')
   vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', 'test-primary-runtime')
   vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: 'desktop-test-resources' })
@@ -877,6 +880,24 @@ describe('desktop main startup', () => {
     } finally {
       vi.mocked(web.serveWebDocument).mockReset()
     }
+  })
+
+  it('将开发版品牌用于窗口、托盘和关于菜单，并保留上游版本', async () => {
+    vi.stubEnv('DSH_DESKTOP_PRODUCT_NAME', 'ThkAI3D-dev')
+    vi.stubEnv('DSH_DESKTOP_UPSTREAM_VERSION', '0.2.1-rc.2')
+    await readyForUpdate()
+    expect(harness.trays[0]!.setToolTip).toHaveBeenLastCalledWith('ThkAI3D-dev')
+    const about = applicationMenuItems()[0]!
+    expect(about.label).toContain('ThkAI3D-dev')
+    ;(about.click as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox.mock.lastCall![0]).toMatchObject({ message: 'ThkAI3D-dev' })
+    expect(harness.dialog.showMessageBox.mock.lastCall![0]).toHaveProperty('detail', expect.stringContaining('DeepSeek Harness V0.2.1-rc.2'))
+    const window = harness.windows[0]!
+    const event = { preventDefault: vi.fn() }
+    window.emit('page-title-updated', event, 'DeepSeek Harness')
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(window.setTitle).toHaveBeenLastCalledWith('ThkAI3D-dev')
   })
 
   it('serves shell dialogs and their assets without forwarding them to the Host', async () => {
@@ -1622,7 +1643,7 @@ describe('desktop main startup', () => {
     harness.hosts[0]!.url = `${protocol}//127.0.0.1:3080/`
     harness.hosts[0]!.ready.resolve()
     await Promise.resolve(invoke(DESKTOP_IPC.boot))
-    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private')
+    expect(harness.connectWelcome).toHaveBeenCalledWith(`${protocol}//127.0.0.1:3080/`, 'dsh-desktop-session=test-private', undefined, true)
     expect(harness.removeLegacyHostCookies).toHaveBeenCalledWith(harness.hostCookies, `${protocol}//127.0.0.1:3080/`)
     const handler = harness.socketHeaders.mock.calls[0]![1] as (
       details: { url: string; webContentsId: number; requestHeaders: Record<string, string> },

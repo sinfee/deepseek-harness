@@ -4,7 +4,11 @@ description: "Desktop 在原生应用中运行 Harness 工作区。本参考文�
 
 # DeepSeek Harness 桌面端
 
+定制桌面入口可通过 `DSH_DESKTOP_PRODUCT_NAME` 提供应用品牌，菜单、托盘和窗口使用同一名称；`DSH_DESKTOP_UPSTREAM_VERSION` 为“关于”窗口补充构建时的上游版本。未提供品牌时沿用官方名称及文案。打包方负责提供匹配的主程序与托盘图标。
+
 [English](README.md) | 中文
+
+定制发行入口可设置 `DSH_DESKTOP_ENVIRONMENT_BOOTSTRAP`，指向导出 `prepareStartup()` 的可信本地模块。主进程在取得单实例所有权后、读取登录策略和启动更新调度前等待该模块；失败会阻止后续启动。`DSH_DESKTOP_PROFILE_BOOTSTRAP` 的 `prepareProfile()` 负责独立的 profile 装配。定制更新提供者可通过 `handleHostMessage(child, message)` 处理显式扩展 IPC，未识别的消息仍由官方协议校验。 外部提供者可通过 `revision`、`selectedChannel`、`configurationFailure`、`suspendConfiguration()` 和 `switchChannel()` 接入渠道设置。不支持渠道切换的提供者在写入设置前拒绝切换；配置异常时暂停其更新操作。
 
 ## 概述
 

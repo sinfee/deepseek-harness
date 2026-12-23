@@ -2,7 +2,7 @@
 
 import ShortcutsService from '../../shortcuts/src/client/index.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { Context, type Fiber } from '@deepseek-ai/cordis'
+import { Context, type Fiber, type Events } from '@deepseek-ai/cordis'
 import { stubConfigForm, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -13,6 +13,8 @@ import { apply, inject, LayoutController } from '@deepseek-ai/dsh-client-ui-layo
 import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
 import { LAYOUT_WIDTHS_STORAGE_KEY, type createLayoutStore } from '../src/client/stores.ts'
+import { LAYOUT_CONFIG_GLOBAL } from '../src/page-config.ts'
+import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
 
 const owners = new Set<Fiber>()
@@ -77,6 +79,20 @@ async function bench() {
 }
 
 describe('ui-layout client apply', () => {
+  it.each([
+    { config: undefined, expected: true },
+    { config: {}, expected: true },
+    { config: { keepSidebarRail: { get: () => undefined } }, expected: true },
+    { config: { keepSidebarRail: false }, expected: false },
+  ])('按字段读取客户端配置和宿主页面的侧条选项（$config）', async ({ config, expected }) => {
+    vi.stubGlobal(LAYOUT_CONFIG_GLOBAL, { keepSidebarRail: true })
+    try {
+      const { ctx, slots } = await bench()
+      await ctx.plugin({ inject: [...inject], apply }, config).await()
+      const handle = slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>
+      expect(handle.create().getSnapshot().layoutInfo.keepSidebarRail).toBe(expected)
+    } finally { vi.unstubAllGlobals() }
+  })
   it('declares its service dependencies', () => {
     expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts'])
   })
@@ -279,8 +295,17 @@ describe('ui-layout client apply', () => {
 })
 
 describe('node half', () => {
-  it('node apply is an intentional no-op (loader-managed lifecycle only)', () => {
-    nodeApply()
-    expect(true).toBe(true) // reaching here without throw is the contract
+  it('宿主通过初始化表向客户端传递布局选项', async () => {
+    const ctx = new Context()
+    const fiber = ctx.plugin((child) => { nodeApply(child, { keepSidebarRail: true }) })
+    await fiber.await()
+    const table: IndexInjection[] = []
+    const peer = { principal: { kind: 'owner' } } as Parameters<Events['webserver/index-inject']>[1]
+    ctx.emit('webserver/index-inject', table, peer)
+    expect(table).toEqual([{ kind: 'global', name: LAYOUT_CONFIG_GLOBAL, value: { keepSidebarRail: true } }])
+    await fiber.dispose()
+    const disposed: IndexInjection[] = []
+    ctx.emit('webserver/index-inject', disposed, peer)
+    expect(disposed).toEqual([])
   })
 })

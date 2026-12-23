@@ -23,6 +23,8 @@ import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { en, ja, es, fr, de, ru, pt, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
+import type { Config } from '../index.ts'
+import { LAYOUT_CONFIG_GLOBAL } from '../page-config.ts'
 
 // Contract exports only (export-convergence rule: cross-package consumers
 // keep a symbol exported; test-only/package-internal symbols live off /src).
@@ -165,8 +167,14 @@ export const inject = ['slots', 'theme', 'locale', 'shortcuts']
  * into 'root' with its child-slot declarations, the layout store seat,
  * and the shared root instance supplying commands and the panel-info source.
  * @param ctx - client root context.
+ * @param config - 直接调用可传布尔开关。客户端加载器传入同步引用时，读取宿主注入的布局选项。
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, config?: { keepSidebarRail?: unknown }): void {
+  const page = globalThis as Partial<Record<typeof LAYOUT_CONFIG_GLOBAL, Config>>
+  const configured = config?.keepSidebarRail
+  const keepSidebarRail = typeof configured === 'boolean'
+    ? configured
+    : page[LAYOUT_CONFIG_GLOBAL]?.keepSidebarRail === true
   ctx.effect(() => ctx.locale.register('shortcuts.layout', { zh, en, ja, es, fr, de, ru, pt }), 'layout: command labels')
   const t = ctx.locale.bind('shortcuts.layout')
 
@@ -182,7 +190,7 @@ export function apply(ctx: ClientContext): void {
       },
     }
     const savedWidths = createSnapshotStore<unknown>(null, { persist: { name: LAYOUT_WIDTHS_STORAGE_KEY } })
-    const handle = createLayoutStore(savedWidths.getSnapshot())
+    const handle = createLayoutStore(savedWidths.getSnapshot(), { keepSidebarRail })
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
     const disposeWidths = saveLayoutWidths(instance, savedWidths)

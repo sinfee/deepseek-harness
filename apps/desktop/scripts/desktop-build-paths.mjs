@@ -43,11 +43,12 @@ function assertSupportedTarget(target) {
  */
 export function desktopTargetBuildPaths(target, environment = process.env) {
   assertSupportedTarget(target)
-  const cacheRoot = environment.DSH_DESKTOP_PACKAGE_CACHE_DIR ?? BUILD_ROOT
+  const buildRoot = environment.DSH_DESKTOP_BUILD_ROOT === undefined ? BUILD_ROOT : resolve(environment.DSH_DESKTOP_BUILD_ROOT)
+  const cacheRoot = environment.DSH_DESKTOP_PACKAGE_CACHE_DIR ?? buildRoot
   if (!cacheRoot.trim() || !isAbsolute(cacheRoot) || cacheRoot.includes('\0')) {
     throw new Error('desktop package: DSH_DESKTOP_PACKAGE_CACHE_DIR must be a nonempty absolute directory')
   }
-  const root = join(BUILD_ROOT, 'targets', target)
+  const root = join(buildRoot, 'targets', target)
   const packed = join(root, 'packed')
   return {
     root,
@@ -62,7 +63,7 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
     packedDsh: join(packed, 'dsh'),
     packedVendor: join(packed, 'vendor'),
     packedLandlock: join(packed, 'landlock'),
-    downloads: join(cacheRoot, 'downloads'),
+    downloads: resolve(environment.DSH_DESKTOP_DOWNLOADS_ROOT ?? join(cacheRoot, 'downloads')),
     pnpmStore: join(cacheRoot, 'pnpm-store'),
   }
 }
@@ -102,17 +103,18 @@ export function preparedElectronExecutable(directory, platform) {
  * Locate the executable and resources installed by electron-builder's directory target.
  * @param {string} artifacts Target artifact output directory.
  * @param {import('./desktop-build-paths.mjs').DesktopBuildTarget} target Desktop build target.
+ * @param {string} productName Product name in Windows and macOS packages.
  * @returns {{ executable: string, resources: string }} Paths used to smoke the assembled application.
  */
-export function unpackedDesktopPaths(artifacts, target) {
+export function unpackedDesktopPaths(artifacts, target, productName = 'DeepSeek Harness') {
   assertSupportedTarget(target)
   if (target === 'win-x64' || target === 'linux-x64') {
     const windows = target === 'win-x64'
     const root = join(artifacts, windows ? 'win-unpacked' : 'linux-unpacked')
-    return { executable: join(root, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(root, 'resources') }
+    return { executable: join(root, windows ? `${productName}.exe` : 'deepseek-harness'), resources: join(root, 'resources') }
   }
-  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
-  return { executable: join(root, 'MacOS', 'DeepSeek Harness'), resources: join(root, 'Resources') }
+  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', `${productName}.app`, 'Contents')
+  return { executable: join(root, 'MacOS', productName), resources: join(root, 'Resources') }
 }
 
 /**

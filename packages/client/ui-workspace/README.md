@@ -277,6 +277,10 @@ These pages cover the sidebar host, the hero surface, and the picking backends.
 The client `workspace/archive-notice` waterfall supplies localized follow-up text and tone for the existing archive notice. `workspace/archive-followup-failed` replaces that notice after an admitted background operation fails, and `workspace/archive-followup-settled` returns to the plain notice when an announced follow-up ended without acting; both preserve undo and the archive filter action. Archive all sessions shows only its count and then emits `workspace/sessions-archived` with the archived ids; a listener reports per-Session follow-up failures through `workspace/archive-followup-failed`.
 
 <a id="model-experience"></a>
+## Session deletion and export
+
+The Session menu exports Markdown or JSON and offers permanent deletion after confirmation. Markdown omits reasoning and internal events; JSON contains the complete event log and header. Use the existing ZIP export for attachment bytes and descendants. Deletion stops activity, releases the writer, removes stored logs and Workspace associations, and retains Workspace files, independent forks, child Sessions, and shared attachments. Failed deletion keeps its confirmation open. Session extensions can contribute additional actions through the existing context-menu registry without depending on the environment plugin.
+
 ## Model Experience
 
 None, as the package is a browser-side UI plugin layer that registers nothing model-facing.

@@ -131,6 +131,10 @@ Read these pages when the package-level contract is not enough. They move from t
 -----
 
 <a id="model-experience"></a>
+## Session deletion and export
+
+The Session menu downloads `/api/session.markdown` as Markdown or `/api/session.json` as JSON. JSON carries the export format marker, version, Session header, inherited event count, and complete events, without attachment bytes. JSON supports GET, HEAD, cancellation, and no-store caching. Existing ZIP export retains descendants and attachment bytes.
+
 ## Model Experience
 
 ### Human export and copy controls

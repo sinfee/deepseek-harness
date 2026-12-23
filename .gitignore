@@ -50,6 +50,7 @@ worktrees/
 .agents/worktrees/
 .typert-*/
 native/system/test/bin/
+.localization/
 
 # Generated company-signed CUA release record.
 /packages/computer-use/cua-macos/cua-helper.json

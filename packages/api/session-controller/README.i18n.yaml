@@ -26,6 +26,9 @@
 /session-controller/configuration:
   en: e5cde0b8bfa8dc81
   zh: 066dac75f8a4a4a9
+/session-controller/session-deletion-and-export:
+  en: b7a0e18d2c4ebde4
+  zh: a473ce561f7ba248
 /session-controller/model-experience:
   en: 30b917bf822bb4df
   zh: b0b023b5b526c317

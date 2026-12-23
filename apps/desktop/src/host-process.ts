@@ -210,6 +210,8 @@ export interface DesktopHostProcessOptions {
   readonly onPluginOperation?: (record: PluginOperationRecord) => void
   /** Feature exchanges attached before the spawned Host sends its first message. */
   readonly channels?: readonly DesktopHostChannel[]
+  /** 处理显式接入的扩展 IPC，未识别的消息继续执行官方协议校验。 */
+  readonly onExtensionMessage?: (child: ChildProcess, message: unknown) => boolean
 }
 
 /** One Web backend running under the Electron executable in Node mode. */
@@ -279,6 +281,7 @@ export class DesktopHostProcess {
       stopping: () => this.stopping,
     }))
     child.on('message', (message: unknown) => {
+      if (this.options.onExtensionMessage?.(child, message)) return
       if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'plugin-operation') {
         const record = 'record' in message ? parsePluginOperationRecord(message.record) : undefined
         if (record !== undefined && record.runId === this.runId) {

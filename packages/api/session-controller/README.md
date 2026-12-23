@@ -118,6 +118,10 @@ Blockquotes travel as ordinary prompt text without quote metadata. Local submiss
 An empty `prompt.content` array requests a new turn only for an eligible failed, idle ordinary Session in queue mode. Pending human input prevents admission; non-waking injected context is retained. `conversationContinuation` supplies the shared six-code manual policy, independently of provider retry configuration. The input follows ordinary inbox and Loop admission and records an empty `user/message` with `source.kind: 'retry'`; its input identity and caller metadata support deduplication and recovery. Whitespace-only text parts remain invalid.
 
 <a id="model-experience"></a>
+## Session deletion and export
+
+`session/delete` rejects reopening and model steps during deletion. It stops Session activity, disposes the Agent handle owned by this controller, verifies activity has stopped, and deletes persistence before broadcasting removal and clearing Workspace, pin, and archive associations. Other runtime owners or writers refuse deletion. Independent forks, child Sessions, and shared attachments remain. A failed deletion does not restart stopped work.
+
 ## Model Experience
 
 None, as invoked Agent commands own any model-visible effect.

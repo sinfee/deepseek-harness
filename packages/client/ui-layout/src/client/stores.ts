@@ -5,6 +5,7 @@
  */
 import { defineStore, type EngineStoreHandle, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { MainPanelId } from './service.ts'
+import type { Config } from '../index.ts'
 import {
   clampWidth, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN,
   SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT, SIDEBAR_MAX, SIDEBAR_MIN,
@@ -27,6 +28,7 @@ type LayoutState = {
 }
 
 type LayoutInfo = {
+  keepSidebarRail: boolean
   sidebar: number
   /** Last positive frame measurement; window width bootstraps the first render. */
   viewportWidth: number
@@ -104,14 +106,16 @@ function restoreWidths(saved: unknown): LayoutWidths {
  * the current frame's range. Narrow sidebar toggles change only the expansion
  * override; opening the right panel clears that override.
  * @param saved - widths previously written by {@link saveLayoutWidths}, unvalidated; omitted starts from the defaults.
+ * @param config - Layout options for the current shell.
  * @returns the store handle (spec + type + identity + factory in one).
  */
-export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutState, LayoutActions>  {
+export function createLayoutStore(saved?: unknown, config: Config = {}): EngineStoreHandle<LayoutState, LayoutActions>  {
   const widths = restoreWidths(saved)
   const handle = defineStore({
     init: (): LayoutState => ({
       panelInfo: { activePanelId: null },
       layoutInfo: {
+        keepSidebarRail: config.keepSidebarRail === true,
         sidebar: widths.sidebar,
         viewportWidth: window.innerWidth,
         narrowExpanded: false,

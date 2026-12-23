@@ -26,7 +26,7 @@ import { ConversationHeader } from '../src/client/skeleton/ConversationHeader.ts
 import { ConversationMainPanel } from '../src/client/skeleton/ConversationMainPanel.tsx'
 import { ConversationSession, ConversationSessionHeader } from '../src/client/skeleton/ConversationSession.tsx'
 import { conversationPhase } from '../src/client/contract/snapshot.ts'
-import { HeroShell } from '../src/client/skeleton/EmptyHero.tsx'
+import { HeroShell, type HeroShellProps } from '../src/client/skeleton/EmptyHero.tsx'
 import './control-row-dom.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
@@ -213,6 +213,7 @@ function mount(
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
     slotCalls.push(key)
+    if (key === 'conversation.hero.brand.badge' || key === 'conversation.hero.headline') return opts?.fallback ?? null
     if (key === 'conversation.input.model' || key === 'conversation.input.plan') {
       seatOwners.push({ key, owner })
     }
@@ -435,12 +436,31 @@ function mount(
 }
 
 describe('Hero chrome', () => {
+  it('通过品牌徽标插槽替换默认文字，并在移除贡献后恢复中文默认值', () => {
+    let custom = true
+    const renderSlot = vi.fn<(name: string, owner: object, options?: { fallback?: ReactNode }) => ReactNode>((name, _owner, options) => (
+      name === 'conversation.hero.brand.badge' && custom ? '航天版' : options?.fallback ?? null
+    ))
+    const props = { t: makeTranslate(zh, commonZh), renderSlot: renderSlot as HeroShellProps['renderSlot'] }
+    const view = render(<HeroShell {...props} />)
+    expect(view.getByText('航天版')).toBeTruthy()
+    expect(view.queryByText('预览版')).toBeNull()
+    custom = false
+    view.rerender(<HeroShell {...props} />)
+    expect(view.getByText('预览版')).toBeTruthy()
+    expect(view.queryByText('航天版')).toBeNull()
+  })
+
   it('renders the English preview badge through the hero locale seat', () => {
-    const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
-    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
+    const renderSlot = vi.fn<(name: string, owner: object, options?: { fallback?: ReactNode }) => ReactNode>(
+      (_name, _owner, options) => options?.fallback ?? null,
+    )
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as HeroShellProps['renderSlot']} />)
     expect(view.getByText('Into the Unknown')).toBeTruthy()
     expect(view.getByText('Preview')).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledOnce()
+    expect(renderSlot).toHaveBeenCalledTimes(3)
+    expect(renderSlot.mock.calls[1]?.[0]).toBe('conversation.hero.headline')
+    expect(renderSlot.mock.calls[2]?.[0]).toBe('conversation.hero.brand.badge')
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     // The occupant receives only the requested edge; it styles its own mark.
     expect(renderSlot.mock.calls[0]?.[1]).toEqual({ size: 34 })
@@ -452,6 +472,16 @@ describe('Hero chrome', () => {
     expect(view.getByText('Review demo #42')).toBeTruthy()
     expect(view.queryByText('Into the Unknown')).toBeNull()
     expect(view.queryByText('Preview')).toBeNull()
+  })
+
+  it('keeps the preview badge beside a replaced default headline', () => {
+    const renderSlot = (key: string, _owner: object, options?: { fallback?: ReactNode }) => (
+      key === 'conversation.hero.headline' ? <span>Good morning</span> : options?.fallback ?? null
+    )
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
+    expect(view.queryByText('Into the Unknown')).toBeNull()
+    expect(view.getByText('Good morning')).toBeTruthy()
+    expect(view.getByText('Preview')).toBeTruthy()
   })
 })
 

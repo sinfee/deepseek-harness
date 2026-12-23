@@ -355,6 +355,9 @@ export type SessionRowActionProps<Injected extends object = object> =
 
 /** One transient Workspace notice rendered by the overlay toast entry. */
 export type RowToast =
+  | { kind: 'deleteSucceeded' }
+  | { kind: 'exportSucceeded' }
+  | { kind: 'exportFailed' }
   | { kind: 'archived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
   | { kind: 'stoppedAndArchived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
   /** A Workspace's Sessions were archived together; `count` is how many this action archived. */
