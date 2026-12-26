@@ -125,7 +125,7 @@ An empty `prompt.content` array requests a new turn only for an eligible failed,
 <a id="model-experience"></a>
 ## Session deletion and export
 
-`session/delete` rejects reopening and model steps during deletion. It checks `capabilities().delete`, stops Session activity, disposes the Agent handle owned by this controller, verifies activity has stopped, and deletes stored history through `reserveDeletion` before broadcasting removal and clearing Workspace, pin, and archive associations. Other runtime owners or writers refuse deletion. Independent forks, child Sessions, and shared attachments remain. A failed deletion does not restart stopped work.
+`session/delete` delegates to `ctx.workspaceRegistry.deleteSession(sessionId)`. While deleting, this controller rejects reopening and new model steps and suppresses premature `api-session/removed` events during teardown. On `workspace/session-stop`, it waits for pending resumes and claims and disposes any Agent handle it owns. The registry stops the deletion set, acquires write locks, permanently removes the root Session along with its `subagent` and `side` child Sessions (descendants first), and clears Workspace, pin, and archive associations; independent forks, workspace files, and shared attachments remain. A failed deletion does not restart stopped work.
 
 ## Model Experience
 

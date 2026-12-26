@@ -125,7 +125,7 @@ Blockquote 作为普通 prompt 文本传递，不携带 quote 元数据。本地
 <a id="model-experience"></a>
 ## 会话删除与导出补充
 
-`session/delete` 由当前会话所有者执行，删除期间拒绝再次打开和开始模型步骤；先核对持久化后端的 `capabilities().delete`，再停止相关任务并等待自己拥有的代理释放，最后通过 `reserveDeletion` 持有写锁并删除。持久化提交后广播列表移除通知，并清理工作区、置顶和归档关联。不删除独立分叉、子会话及共享附件；其他运行时拥有的代理或写入器会拒绝删除。停止的任务不会因失败自动恢复。
+`session/delete` 委托给 `ctx.workspaceRegistry.deleteSession(sessionId)` 执行。删除期间本控制器拒绝重新打开和开始模型步骤，并抑制拆卸过程中的提前 `api-session/removed` 通知；收到 `workspace/session-stop` 时会等待在途的恢复与认领并释放其持有的代理句柄。注册表会停止整个删除集合、取得写锁、按后代优先顺序永久删除根会话及其 `subagent` 和 `side` 子会话，并清理工作区、置顶与归档关联；独立分叉、工作区文件与共享附件保留。停止的任务不会因失败自动恢复。
 
 ## 模型体验
 

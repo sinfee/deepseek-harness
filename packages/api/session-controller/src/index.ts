@@ -10,6 +10,12 @@ import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { canonicalClientTimeZone } from '@deepseek-ai/dsh-util-time'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
+import {
+  WorkspaceSessionDeleteOriginError,
+  WorkspaceSessionDeleteUnsupportedError,
+  WorkspaceSessionReleaseTimeoutError,
+  WorkspaceUnknownSessionError,
+} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import {
   ApiSessionAgentController,
@@ -172,6 +178,9 @@ export class SessionController extends TypertRemoteService {
     ctx.on('session/disposed', (session) => {
       if (!this.agents.isDeleting(session.id)) ctx.emit('api-session/removed', session.id)
     })
+    ctx.on('workspace/session-deleted', ({ sessionIds }) => {
+      for (const id of sessionIds) ctx.emit('api-session/removed', id)
+    })
     const publishAgentAvailability = ({ agent }: { agent: Agent }): undefined => {
       if (ctx.sessions.get(agent.id) === agent.session) {
         ctx.emit('api-session/added', this.listState.summaryFor(agent.session))
@@ -280,29 +289,30 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
-   * 停止并永久删除一条会话，保留独立分叉、子会话与共享附件。
+   * 委托工作区注册表停止并永久删除一条会话及其子智能体和侧边子会话，保留独立分叉与共享附件。
    * @param request - 要删除的会话身份。
    * @returns 删除确认；失败时向调用方报告，已停止的任务不会自动恢复。
    */
   @Remote('delete')
   async delete(request: { sessionId: SessionId }): Promise<{ deleted: boolean }> {
     const id = request.sessionId
-    const registry = this.ctx.workspaceRegistry
-    const persistence = this.ctx.get('sessionPersistence')
-    // 先核对后端能力，避免在无法删除的后端上停止正在运行的任务。
-    if (persistence === undefined || !persistence.capabilities().delete) {
-      throw new RemoteError('gateway/internal', `session "${id}" cannot be deleted: the active persistence backend does not support deletion`, {})
+    try {
+      await this.agents.runDeletion(id, () => this.ctx.workspaceRegistry.deleteSession(id))
+      return { deleted: true }
+    } catch (error: unknown) {
+      if (error instanceof WorkspaceSessionDeleteUnsupportedError) {
+        throw new RemoteError('gateway/internal', error.message, {})
+      }
+      if (error instanceof WorkspaceUnknownSessionError) {
+        throw new RemoteError('session/not-found', error.message, { sessionId: id })
+      }
+      if (error instanceof WorkspaceSessionDeleteOriginError || error instanceof WorkspaceSessionReleaseTimeoutError) {
+        throw new RemoteError('session/agent-busy', error.message, {
+          reason: error instanceof WorkspaceSessionDeleteOriginError ? 'subagent-owner-alive' : 'deletion-release-timeout',
+        })
+      }
+      throw error
     }
-    await this.agents.deleteSession(id, async () => {
-      // 预留持有写锁。删除失败时随作用域释放，会话保持完整。
-      await using reservation = await persistence.reserveDeletion(id)
-      await reservation.delete()
-    })
-    this.ctx.emit('api-session/removed', id)
-    for (const workspace of registry.list()) await workspace.detachSession(id)
-    await registry.unpinSession(id)
-    await registry.unarchiveSession(id)
-    return { deleted: true }
   }
 
   /**

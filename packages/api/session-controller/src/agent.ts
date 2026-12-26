@@ -138,30 +138,16 @@ export class ApiSessionAgentController {
   }
 
   /**
-   * 在删除期间拒绝重新打开，并等待本控制器拥有的代理完全退出。
-   * @param sessionId - 要删除的会话。
-   * @param operation - 代理退出后执行的持久化删除。
-   * @returns 删除操作完成。
+   * 在删除期间拒绝重新打开与新的模型步骤，并抑制中间释放引发的提前移除通知。
+   * @param sessionId - 要删除的根会话。
+   * @param operation - 委托给上游注册表的永久删除操作。
+   * @returns 删除结果。
    */
-  async deleteSession(sessionId: SessionId, operation: () => Promise<void>): Promise<void> {
+  async runDeletion<T>(sessionId: SessionId, operation: () => Promise<T>): Promise<T> {
     if (this.deleting.has(sessionId)) throw new Error('session deletion is already in progress')
     this.deleting.add(sessionId)
     try {
-      await this.resumes.get(sessionId)
-      await this.claims.get(sessionId)
-      const handle = this.owned.get(sessionId)
-      const live = this.ctx.agents.get(sessionId)
-      if (live !== undefined && handle?.agent !== live) throw new Error('session is owned by another runtime')
-      await this.ctx.parallel('workspace/session-stop', { sessionIds: [sessionId] })
-      if (handle !== undefined) {
-        await handle.dispose()
-        this.owned.delete(sessionId)
-      }
-      const activity = await this.ctx.waterfall('workspace/session-activity', { sessionId }, () => Promise.resolve([]))
-      if (activity.length > 0) {
-        throw new RemoteError('session/agent-busy', 'session activity has not stopped', { reason: 'deletion-awaiting-stop' })
-      }
-      await operation()
+      return await operation()
     } finally {
       this.deleting.delete(sessionId)
     }
@@ -182,6 +168,17 @@ export class ApiSessionAgentController {
       ? Promise.resolve({ kind: 'reject' as const }) : next())
     ctx.on('agent/disposed', ({ agent }) => {
       if (this.owned.get(agent.id)?.agent === agent) this.owned.delete(agent.id)
+    })
+    ctx.on('workspace/session-stop', async ({ sessionIds }) => {
+      await Promise.all(sessionIds.map(async (sessionId) => {
+        await this.resumes.get(sessionId)?.catch(() => {})
+        await this.claims.get(sessionId)?.catch(() => {})
+        const handle = this.owned.get(sessionId)
+        if (handle !== undefined) {
+          this.owned.delete(sessionId)
+          await handle.dispose()
+        }
+      }))
     })
     ctx.typert.lookups.configure('agent', async (sessionId: SessionId) => {
       const found = await this.resolveAgent(sessionId)

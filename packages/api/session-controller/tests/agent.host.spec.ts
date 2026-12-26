@@ -246,36 +246,24 @@ describe('ApiSession creation', () => {
 
 
 describe('会话删除的所有权与并发', () => {
-  it('等待代理释放写入器后删除，并拒绝删除期间重新打开', async () => {
-    const { ctx, agents } = await harness()
+  it('runDeletion 阻止删除期间重新打开与并发重复删除，并在退出时恢复', async () => {
+    const { agents } = await harness()
     const meta = header('delete-owned')
-    const live = await agent(ctx, meta)
-    const order: string[] = []
-    agents.own({ agent: live, dispose: async () => { order.push('disposed') } })
-    await agents.deleteSession(meta.id, async () => {
-      order.push('delete')
+    await expect(agents.runDeletion(meta.id, async () => {
       const result = await agents.resolveAgent(meta.id)
       expect(result).toMatchObject({ error: { code: 'session/agent-busy' } })
-      await expect(agents.deleteSession(meta.id, async () => {})).rejects.toThrow('already in progress')
-    })
-    expect(order).toEqual(['disposed', 'delete'])
+      await expect(agents.runDeletion(meta.id, async () => {})).rejects.toThrow('already in progress')
+      return 'done'
+    })).resolves.toBe('done')
+    expect(agents.isDeleting(meta.id)).toBe(false)
   })
-  it('不删除其他运行时拥有的活动代理', async () => {
+  it('workspace/session-stop 释放控制器持有的活动代理句柄', async () => {
     const { ctx, agents } = await harness()
-    const meta = header('delete-foreign')
-    await registerTestAgent(ctx, await agent(ctx, meta))
-    const remove = vi.fn(async () => {})
-    await expect(agents.deleteSession(meta.id, remove)).rejects.toThrow('another runtime')
-    expect(remove).not.toHaveBeenCalled()
+    const meta = header('delete-stop')
+    const live = await agent(ctx, meta)
+    const disposed: string[] = []
+    agents.own({ agent: live, dispose: async () => { disposed.push(meta.id) } })
+    await ctx.parallel('workspace/session-stop', { sessionIds: [meta.id] })
+    expect(disposed).toEqual([meta.id])
   })
-})
-
-
-it('后台任务仍在停止时保留持久化记录', async () => {
-  const { ctx, agents } = await harness()
-  const id = brandString<SessionId>('delete-stopping')
-  ctx.on('workspace/session-activity', async (_request, next) => [{ kind: 'turn' as const }, ...await next()])
-  const remove = vi.fn(async () => {})
-  await expect(agents.deleteSession(id, remove)).rejects.toMatchObject({ code: 'session/agent-busy' })
-  expect(remove).not.toHaveBeenCalled()
 })
