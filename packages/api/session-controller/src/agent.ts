@@ -152,7 +152,7 @@ export class ApiSessionAgentController {
       const handle = this.owned.get(sessionId)
       const live = this.ctx.agents.get(sessionId)
       if (live !== undefined && handle?.agent !== live) throw new Error('session is owned by another runtime')
-      await this.ctx.parallel('workspace/session-stop', { sessionId })
+      await this.ctx.parallel('workspace/session-stop', { sessionIds: [sessionId] })
       if (handle !== undefined) {
         await handle.dispose()
         this.owned.delete(sessionId)

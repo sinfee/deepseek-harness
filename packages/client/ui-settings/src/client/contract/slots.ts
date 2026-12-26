@@ -8,6 +8,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** 功能插件通过公共入口打开系统设置中的已注册页面。 */
 export interface SettingsNavigation {
+  /** Open the Settings dialog on a section. An unknown section opens the dialog on its default section.
+   * @param target - Section to show.
+   */
+  open(target: { readonly section: string }): void
   /** 打开指定页面；页面未注册时抛错，不改变当前设置视图。
    * @param id - 已注册 settings.section 的页面 ID。
    */
