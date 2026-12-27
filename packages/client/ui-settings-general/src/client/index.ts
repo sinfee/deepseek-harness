@@ -74,10 +74,6 @@ declare module '@deepseek-ai/cordis' {
        * @param target - Section to show.
        */
       open(target: SettingsTarget): void
-      /** 打开指定页面；页面未注册时抛错，不改变当前设置视图。
-       * @param id - 已注册 settings.section 的页面 ID。
-       */
-      openSection(id: string): void
     }
   }
 }
@@ -275,13 +271,6 @@ export function apply(ctx: ClientContext): void {
       const shellHandle = createSettingsShellStore()
       const shellInstance = shellHandle.create()
       const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
-      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
-        open: (target: SettingsTarget) => { shellInstance.actions.openSection(target.section) },
-        openSection(id: string) {
-          if (!ctx.slots.entries('settings.section').some(entry => entry.options.id === id)) throw new Error('设置页面未注册：' + id)
-          shellInstance.actions.openSection(id)
-        },
-      })
       const disposeCommand = ctx.shortcuts.register({
         id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
         defaults: {
@@ -301,6 +290,9 @@ export function apply(ctx: ClientContext): void {
         },
       })
 
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        open: (target: SettingsTarget) => { shellInstance.actions.openSection(target.section) },
+      })
       const disposeSlot = ctx.slots.register({
         name: 'sidebar.settings',
         locale: NS,

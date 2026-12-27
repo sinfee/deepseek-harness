@@ -18,8 +18,7 @@ import { LayoutController } from './service.ts'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { en, ja, es, fr, de, ru, pt, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
-import type { Config } from '../index.ts'
-import { LAYOUT_CONFIG_GLOBAL } from '../page-config.ts'
+import { LAYOUT_CONFIG_GLOBAL, type Config } from '../page-config.ts'
 
 // Contract exports only (export-convergence rule: cross-package consumers
 // keep a symbol exported; test-only/package-internal symbols live off /src).

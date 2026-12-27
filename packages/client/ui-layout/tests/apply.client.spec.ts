@@ -2,7 +2,7 @@
 
 import ShortcutsService from '../../shortcuts/src/client/index.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { Context, type Fiber, type Events } from '@deepseek-ai/cordis'
+import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { stubConfigForm, syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -10,11 +10,9 @@ import type { HostObservable, SlotRendererHost } from '@deepseek-ai/dsh-client-u
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { apply, inject, LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { apply as nodeApply } from '@deepseek-ai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
 import { LAYOUT_WIDTHS_STORAGE_KEY, type createLayoutStore } from '../src/client/stores.ts'
 import { LAYOUT_CONFIG_GLOBAL } from '../src/page-config.ts'
-import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
 
 const owners = new Set<Fiber>()
@@ -291,21 +289,5 @@ describe('ui-layout client apply', () => {
     expect(host.root.getSnapshot().hooks.panelInfo).toBeUndefined()
     // The built-in root declaration survives entry teardown (renderer-owned).
     expect(slots.spec('root')).toEqual({ kind: 'single', scope: 'root' })
-  })
-})
-
-describe('node half', () => {
-  it('宿主通过初始化表向客户端传递布局选项', async () => {
-    const ctx = new Context()
-    const fiber = ctx.plugin((child) => { nodeApply(child, { keepSidebarRail: true }) })
-    await fiber.await()
-    const table: IndexInjection[] = []
-    const peer = { principal: { kind: 'owner' } } as Parameters<Events['webserver/index-inject']>[1]
-    ctx.emit('webserver/index-inject', table, peer)
-    expect(table).toEqual([{ kind: 'global', name: LAYOUT_CONFIG_GLOBAL, value: { keepSidebarRail: true } }])
-    await fiber.dispose()
-    const disposed: IndexInjection[] = []
-    ctx.emit('webserver/index-inject', disposed, peer)
-    expect(disposed).toEqual([])
   })
 })

@@ -1321,7 +1321,7 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote('rename') rename(request: SessionRenameRequest): Promise<SessionRenameValue>
 
 /**
- * 停止并永久删除一条会话，保留独立分叉、子会话与共享附件。
+ * 委托工作区注册表停止并永久删除一条会话及其子智能体和侧边子会话，保留独立分叉与共享附件。
  * @param request - 要删除的会话身份。
  * @returns 删除确认；失败时向调用方报告，已停止的任务不会自动恢复。
  */

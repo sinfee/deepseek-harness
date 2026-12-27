@@ -2,13 +2,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import z from '@deepseek-ai/schemastery'
-import { LAYOUT_CONFIG_GLOBAL } from './page-config.ts'
-
-/** 可由组合配置启用桌面收起状态的图标侧条；默认沿用平台行为。 */
-export interface Config {
-  /** 收起侧栏时保留图标条。 */
-  keepSidebarRail?: boolean
-}
+import { LAYOUT_CONFIG_GLOBAL, type Config } from './page-config.ts'
+export type { Config } from './page-config.ts'
 
 /** 校验布局组合选项，并将其传递给客户端。 */
 export const Config = z.object({

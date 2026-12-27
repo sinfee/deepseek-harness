@@ -110,6 +110,7 @@
     { "path": "./packages/client/locale/tsconfig.host.json" },
     { "path": "./packages/client/shortcuts/tsconfig.host.json" },
     { "path": "./packages/client/ui-theme/tsconfig.host.json" },
+    { "path": "./packages/client/ui-layout/tsconfig.host.json" },
     { "path": "./packages/client/modules/tsconfig.host.json" },
     { "path": "./packages/client/web/tsconfig.host.json" },
     { "path": "./packages/client/ui-settings-account/tsconfig.host.json" },
