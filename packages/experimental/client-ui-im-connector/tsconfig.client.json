@@ -24,7 +24,7 @@
       "path": "../../client/store"
     },
     {
-      "path": "../../client/ui-layout"
+      "path": "../../client/ui-layout/tsconfig.client.json"
     },
     {
       "path": "../../client/ui-plugin-manager/tsconfig.client.json"
