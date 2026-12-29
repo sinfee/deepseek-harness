@@ -86,7 +86,7 @@ describe('ui-layout client apply', () => {
     vi.stubGlobal(LAYOUT_CONFIG_GLOBAL, { keepSidebarRail: true })
     try {
       const { ctx, slots } = await bench()
-      await ctx.plugin({ inject: [...inject], apply }, config).await()
+      await ctx.use({ inject: [...inject], apply }, config).await()
       const handle = slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>
       expect(handle.create().getSnapshot().layoutInfo.keepSidebarRail).toBe(expected)
     } finally { vi.unstubAllGlobals() }

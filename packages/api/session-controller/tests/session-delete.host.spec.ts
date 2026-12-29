@@ -23,12 +23,12 @@ async function fixture() {
   await mountAgentLoopTestDependencies(ctx)
   await mountTestPersistence(ctx)
   await mountAgentLoopTestHarness(ctx)
-  await ctx.plugin(Storage)
-  await ctx.plugin(JsonStorage, { root: storageRoot })
+  await ctx.use(Storage)
+  await ctx.use(JsonStorage, { root: storageRoot })
   const storageDomain = new DomainFacility(ctx, { backend: 'json', routes: {} })
   ctx.storage.mount('domain', storageDomain)
   ctx.provide('storageDomain', storageDomain)
-  await ctx.plugin(WorkspaceRegistry)
+  await ctx.use(WorkspaceRegistry)
   const controller = await createSessionTestController(ctx, {
     defaultModelSelection: () => ({ provider: 'fixture', model: 'fixture-model' }), cwd: '/tmp',
   })

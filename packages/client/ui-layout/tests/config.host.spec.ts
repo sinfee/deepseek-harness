@@ -15,7 +15,7 @@ it('空配置按标准 Schema 沿用平台行为，侧条值必须为布尔值',
 
 it('宿主通过初始化表向客户端传递布局选项', async () => {
   const ctx = new Context()
-  const fiber = ctx.plugin((child) => { nodeApply(child, { keepSidebarRail: true }) })
+  const fiber = ctx.use((child) => { nodeApply(child, { keepSidebarRail: true }) })
   await fiber.await()
   const table: IndexInjection[] = []
   const peer = { principal: { kind: 'owner' } } as Parameters<Events['webserver/index-inject']>[1]
