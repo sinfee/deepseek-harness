@@ -45,9 +45,6 @@ export function registerToasts(
   })
   ctx.slots.registerFactory({ name: 'workspace.toast.content', scope: 'root' }, WorkspaceToast)
   ctx.slots.inject('workspace.toast', function* () {
-    yield ctx.slots.register({ name: 'workspace.toast', key: 'deleteSucceeded', locale: 'workspace',
-      inject: (): ToastDisplayInjected<'deleteSucceeded'> => ({ display: (_notice, t) => ({ text: t('delete.session.success'), tone: 'success' }) }),
-    }, ToastEntry<PropsRuntime<'workspace.toast', 'deleteSucceeded'>>)
     yield ctx.slots.register({ name: 'workspace.toast', key: 'exportSucceeded', locale: 'workspace',
       inject: (): ToastDisplayInjected<'exportSucceeded'> => ({ display: (_notice, t) => ({ text: t('export.success'), tone: 'plain' }) }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'exportSucceeded'>>)
@@ -105,6 +102,24 @@ export function registerToasts(
         }),
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'shortcutForkFailed'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionDeleted', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionDeleted'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionDeleted'), tone: 'success' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionDeleted'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionDeleteBusy', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionDeleteBusy'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionDeleteBusy'), tone: 'warning', holdMs: 6000 }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionDeleteBusy'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'sessionDeleteFailed', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'sessionDeleteFailed'> => ({
+        display: (_notice, t) => ({ text: t('toast.sessionDeleteFailed'), tone: 'warning', holdMs: 6000 }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionDeleteFailed'>>)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'createFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'createFailed'> => ({

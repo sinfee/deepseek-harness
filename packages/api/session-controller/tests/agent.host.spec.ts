@@ -243,27 +243,3 @@ describe('ApiSession creation', () => {
       .rejects.toThrow('failed to ensure project directory')
   })
 })
-
-
-describe('会话删除的所有权与并发', () => {
-  it('runDeletion 阻止删除期间重新打开与并发重复删除，并在退出时恢复', async () => {
-    const { agents } = await harness()
-    const meta = header('delete-owned')
-    await expect(agents.runDeletion(meta.id, async () => {
-      const result = await agents.resolveAgent(meta.id)
-      expect(result).toMatchObject({ error: { code: 'session/agent-busy' } })
-      await expect(agents.runDeletion(meta.id, async () => {})).rejects.toThrow('already in progress')
-      return 'done'
-    })).resolves.toBe('done')
-    expect(agents.isDeleting(meta.id)).toBe(false)
-  })
-  it('workspace/session-stop 释放控制器持有的活动代理句柄', async () => {
-    const { ctx, agents } = await harness()
-    const meta = header('delete-stop')
-    const live = await agent(ctx, meta)
-    const disposed: string[] = []
-    agents.own({ agent: live, dispose: async () => { disposed.push(meta.id) } })
-    await ctx.parallel('workspace/session-stop', { sessionIds: [meta.id] })
-    expect(disposed).toEqual([meta.id])
-  })
-})

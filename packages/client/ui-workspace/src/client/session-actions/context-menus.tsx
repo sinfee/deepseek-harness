@@ -7,12 +7,14 @@ import type { MenuAction, MenuContribution, ContextMenuTargetMap } from '@deepse
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
-  ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
+  ArchiveSessionInjected, DeleteSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected,
+  SessionIdInjected,
 } from '../contract/slots.ts'
 
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
-  & ForkSessionInjected & RenameSessionInjected & SessionIdInjected
-  & { exportSession: (sessionId: SessionId, format: 'markdown' | 'json') => Promise<void>; requestDelete: (sessionId: SessionId, displayTitle: string) => void; readonly markSession: (sessionId: SessionId, unread: boolean) => void }
+  & ForkSessionInjected & RenameSessionInjected & SessionIdInjected & DeleteSessionInjected
+  & { readonly exportSession: (sessionId: SessionId, format: 'markdown' | 'json') => Promise<void> }
+  & { readonly markSession: (sessionId: SessionId, unread: boolean) => void }
 
 /**
  * Register built-in actions while retaining the legacy Slot for external components.
@@ -71,8 +73,8 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
   }] : [])
   // 导出走所有者的 Fetch 路由。只读分享的访客也有 session/events，因此同时要求仅所有者可用的权限。
   const exportable = (target: ContextMenuTargetMap['session']): boolean =>
-    allowed(target, 'session/events') && allowed(target, 'session/delete')
-  register('export', 440, ['session/events', 'session/delete'], target => exportable(target) ? [
+    allowed(target, 'session/events') && allowed(target, 'workspace/deleteSession')
+  register('export', 440, ['session/events', 'workspace/deleteSession'], target => exportable(target) ? [
     { id: 'markdown', label: t('export.markdown'), run: () => actions.exportSession(target.sessionId, 'markdown') },
     { id: 'json', label: t('export.json'), run: () => actions.exportSession(target.sessionId, 'json') },
   ] : [])
@@ -85,10 +87,6 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'session.id', target: 'sessionHeader', order: 200, observe: () => [ctx.locale],
     resolve: ({ sessionId }) => [copyId(sessionId, false)],
   }), 'ui-workspace: header id menu')
-  register('delete', 700, ['session/delete'], target => allowed(target, 'session/delete') ? [{
-    id: 'delete', label: t('delete.session'), icon: { key: 'workspace.delete' }, danger: true, afterContent: true,
-    run: () => { actions.requestDelete(target.sessionId, target.displayTitle) },
-  }] : [])
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []
@@ -97,6 +95,14 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
       icon: { key: restoring ? 'workspace.unarchive' : 'workspace.archive' }, separatorBefore: true, afterContent: true,
       ...restoring ? {} : { commandId: 'session.archive' as ShortcutCommandId },
       run: () => { (restoring ? actions.unarchiveSession : actions.archiveSession)(target.sessionId) },
+    }]
+  })
+  // Same group as archive, after it; offered only where the Host's Session storage supports deletion.
+  register('delete', 700, ['workspace/deleteSession'], (target) => {
+    if (!ctx.workspaces.list.getSnapshot().capabilities.sessionDelete || !allowed(target, 'workspace/deleteSession')) return []
+    return [{
+      id: 'delete', label: t('menu.deleteSession'), icon: { key: 'workspace.delete' }, danger: true, afterContent: true,
+      run: () => { actions.requestSessionDelete(target.sessionId) },
     }]
   })
 }

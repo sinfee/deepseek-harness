@@ -3,7 +3,6 @@
  * Built-in actions use context menus. External React entries keep the Session menu slot.
  * @see [Session row actions](../../README.md#session-row-actions)
  */
-import { DeleteSessionDialog, type DeleteSessionInjected } from './session-actions/DeleteSession.tsx'
 import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SessionMenu } from './session-actions/SessionMenu.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -12,9 +11,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type { WorkspaceNavigationConfig } from '../types.ts'
 import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ISessions, SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
-  IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
+  SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSessionDeleteError, WorkspaceSnapshot,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -36,6 +35,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type EditProjectDialogInjected, type ForkSessionInjected,
   menuOpenStateFactory, type PinSessionInjected, type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
+  type DeleteSessionInjected, type SessionDeleteConfirmInjected,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
@@ -45,6 +45,7 @@ import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from './session-actions/DeleteSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { registerSessionMenus } from './session-actions/context-menus.tsx'
 import { PinSessionRowButton } from './session-actions/PinSession.tsx'
@@ -139,7 +140,7 @@ const NS = 'workspace'
  * and reloads with it.
  */
 export const inject = ['contextMenus',
-  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote:directoryPicker', 'remote:session', 'layout', 'shortcuts', 'remoteAccess',
+  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote:directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
   'uiSession', 'uiSession:sessionStatus',
 ]
 
@@ -151,8 +152,8 @@ export const inject = ['contextMenus',
  * @param config - Host-synced navigation configuration.
  */
 export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConfig>): void {
-  const sessions = ctx.get('sessions') as ISessions
-  const workspaces = ctx.get('workspaces') as IWorkspaces
+  const sessions = ctx.sessions
+  const workspaces = ctx.workspaces
   // One viewing-store instance, created here as ui-layout does for its layout
   // store: the browser declares the handle, and the UiWorkspace service writes
   // view order through the same instance the renderer hands the browser.
@@ -286,6 +287,34 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     stopAndArchiveSession: async (sessionId) => {
       await uiWorkspace.archiveSession(sessionId, { stopActivity: true })
       await archiveNotice(sessionId, 'stoppedAndArchived')
+    },
+  })
+  // Deletion asks first because it cannot be undone. The dialog closes as soon
+  // as it starts, the Sessions disappear while the Host deletes them, and a
+  // notice reports the outcome; a Session already gone reads as deleted.
+  const deleteInjected = (): DeleteSessionInjected => ({
+    requestSessionDelete: (sessionId) => { uiWorkspace.requestSessionDelete(sessionId) },
+  })
+  const deleteConfirmInjected = (): SessionDeleteConfirmInjected => ({
+    hooks: { deleteRequest: uiWorkspace.deleteRequest },
+    settleSessionDelete: () => { uiWorkspace.deleteRequest.set(null) },
+    deleteSession: (sessionId) => {
+      uiWorkspace.deleteSession(sessionId).then(() => { notify({ kind: 'sessionDeleted' }) }).catch((reason: unknown) => {
+        // Client plugin bundles do not share error-class identity, so the check goes by name.
+        const code = reason instanceof Error && reason.name === 'WorkspaceSessionDeleteError'
+          ? (reason as WorkspaceSessionDeleteError).rpcError.code
+          : undefined
+        if (code === 'session/not-found') {
+          notify({ kind: 'sessionDeleted' })
+          return
+        }
+        if (code === 'workspace/session-delete-busy') {
+          notify({ kind: 'sessionDeleteBusy' })
+          return
+        }
+        console.warn('session delete rejected:', reason)
+        notify({ kind: 'sessionDeleteFailed' })
+      })
     },
   })
   const forkInjected = (): ForkSessionInjected => ({
@@ -457,24 +486,6 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       kind: 'list', scope: 'root', inject: { hooks: { menuOpenState: menuOpenStateFactory, shortcuts: ctx.shortcuts.catalog } },
     } },
   }, SessionMenu))
-  const deleteRequest = createSnapshotStore<{ sessionId: SessionId; displayTitle: string } | null>(null)
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'workspace.session-delete', locale: NS,
-    inject: (): DeleteSessionInjected => ({
-      hooks: { deleteRequest },
-      settleDelete: () => { deleteRequest.set(null) },
-      deleteSession: async (sessionId) => {
-        const result = await ctx.remote.session.delete({ sessionId })
-        if (!result.ok) {
-          ctx.logger.warn('conversation deletion failed', result.error)
-          throw new Error(result.error.message)
-        }
-        uiWorkspace.forgetSession(sessionId)
-        notify({ kind: 'deleteSucceeded' })
-        await sessions.refresh()
-      },
-    }),
-  }, DeleteSessionDialog))
   const exportLifetime = new AbortController()
   const exportUrls = new Map<string, ReturnType<typeof setTimeout>>()
   ctx.effect(() => () => {
@@ -507,10 +518,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
         notify({ kind: 'exportFailed' })
       }
     },
-    requestDelete: (sessionId: SessionId, displayTitle: string) => {
-      if (deleteRequest.getSnapshot() === null) deleteRequest.set({ sessionId, displayTitle })
-    },
-    markSession,
+    ...deleteInjected(), markSession,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
@@ -525,6 +533,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
     }, SessionArchiveConfirmDialog)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.session-delete', locale: NS, inject: deleteConfirmInjected,
+    }, SessionDeleteConfirmDialog)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },
